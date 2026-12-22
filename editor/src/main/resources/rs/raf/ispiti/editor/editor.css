@@ -1,0 +1,12 @@
+.root { -fx-font-family: "Segoe UI"; -fx-font-size: 13px; -fx-base: #f3f4f7; -fx-accent: #2457c5; }
+
+.zaglavlje { -fx-background-color: #1d2a44; -fx-padding: 10 16; -fx-spacing: 12; -fx-alignment: center-left; }
+.zaglavlje .label { -fx-text-fill: white; }
+.zaglavlje .naslov { -fx-font-size: 16px; -fx-font-weight: bold; }
+
+.strana { -fx-padding: 20; -fx-spacing: 16; }
+.kartica { -fx-background-color: white; -fx-border-color: #d9dde4; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 16; -fx-spacing: 10; }
+.podnaslov { -fx-font-size: 15px; -fx-font-weight: bold; }
+.sivo { -fx-text-fill: #667085; }
+.greska { -fx-text-fill: #b42318; }
+.glavno { -fx-base: #2457c5; -fx-text-fill: white; }
