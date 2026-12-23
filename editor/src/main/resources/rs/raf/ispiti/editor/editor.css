@@ -10,3 +10,10 @@
 .sivo { -fx-text-fill: #667085; }
 .greska { -fx-text-fill: #b42318; }
 .glavno { -fx-base: #2457c5; -fx-text-fill: white; }
+
+.status { -fx-padding: 4 12; -fx-text-fill: #667085; }
+.code-area { -fx-font-family: "Consolas", "Menlo", monospace; -fx-font-size: 14px; -fx-background-color: white; }
+.code-area .komentar { -fx-fill: #6a737d; -fx-font-style: italic; }
+.code-area .tekst { -fx-fill: #0a7d3b; }
+.code-area .broj { -fx-fill: #b35900; }
+.code-area .kljucna { -fx-fill: #2457c5; -fx-font-weight: bold; }
