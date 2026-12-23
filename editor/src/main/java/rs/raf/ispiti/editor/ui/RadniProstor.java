@@ -1,0 +1,164 @@
+package rs.raf.ispiti.editor.ui;
+
+import javafx.scene.control.Label;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.LineNumberFactory;
+import rs.raf.ispiti.editor.projekat.Projekat;
+
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+
+public class RadniProstor extends BorderPane {
+    private record Cvor(String naziv, String putanja) {
+        @Override
+        public String toString() {
+            return naziv;
+        }
+    }
+
+    private final Projekat projekat;
+    private final boolean samoCitanje;
+    private final TreeView<Cvor> stablo = new TreeView<>();
+    private final Map<String, TreeItem<Cvor>> stavke = new HashMap<>();
+    private final CodeArea kod = new CodeArea();
+    private final Label status = new Label();
+
+    private String otvoren;
+    private boolean windowsRedovi;
+    private boolean izmenjen;
+
+    public RadniProstor(Projekat projekat, boolean samoCitanje) {
+        this.projekat = projekat;
+        this.samoCitanje = samoCitanje;
+
+        kod.setEditable(false);
+        kod.setParagraphGraphicFactory(LineNumberFactory.get(kod));
+        kod.plainTextChanges().subscribe(p -> {
+            izmenjen = true;
+            prikaziStatus();
+        });
+        kod.multiPlainChanges().successionEnds(Duration.ofMillis(150)).subscribe(p -> oboji());
+        KeyCombination ctrlS = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
+        kod.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (ctrlS.match(e)) {
+                sacuvaj();
+                e.consume();
+            }
+        });
+
+        stablo.setShowRoot(false);
+        stablo.getSelectionModel().selectedItemProperty().addListener((o, staro, novo) -> {
+            if (novo != null && novo.getValue().putanja() != null) otvori(novo.getValue().putanja());
+        });
+
+        SplitPane podela = new SplitPane(stablo, new VirtualizedScrollPane<>(kod));
+        podela.setDividerPositions(0.22);
+        SplitPane.setResizableWithParent(stablo, false);
+        status.getStyleClass().add("status");
+        setCenter(podela);
+        setBottom(status);
+
+        ucitajStablo();
+        stavke.keySet().stream().sorted().findFirst().ifPresent(this::otvori);
+    }
+
+    public void otvori(String fajl) {
+        if (fajl.equals(otvoren) || !sacuvaj()) return;
+        try {
+            String tekst = projekat.procitaj(fajl);
+            windowsRedovi = tekst != null && tekst.contains("\r\n");
+            kod.replaceText(tekst == null ? "Ovaj fajl nije tekst, pa ne može da se prikaže." : tekst);
+            kod.getUndoManager().forgetHistory();
+            kod.setEditable(!samoCitanje && tekst != null);
+            kod.moveTo(0);
+            kod.requestFollowCaret();
+            otvoren = fajl;
+            izmenjen = false;
+            oboji();
+            prikaziStatus();
+            stablo.getSelectionModel().select(stavke.get(fajl));
+        } catch (IOException e) {
+            Poruke.greska("Fajl ne može da se otvori: " + e.getMessage());
+        }
+    }
+
+    public boolean sacuvaj() {
+        if (!izmenjen) return true;
+        try {
+            projekat.sacuvaj(otvoren, windowsRedovi ? kod.getText().replace("\n", "\r\n") : kod.getText());
+            izmenjen = false;
+            prikaziStatus();
+            return true;
+        } catch (IOException e) {
+            Poruke.greska("Fajl nije sačuvan: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public void noviFajl() {
+        TextInputDialog dijalog = new TextInputDialog(
+                otvoren == null ? "" : otvoren.substring(0, otvoren.lastIndexOf('/') + 1));
+        dijalog.setTitle("Novi fajl");
+        dijalog.setHeaderText(null);
+        dijalog.setContentText("Putanja (npr. src/Knjiga.java):");
+        dijalog.showAndWait().map(s -> s.strip().replace('\\', '/')).filter(s -> !s.isEmpty()).ifPresent(fajl -> {
+            try {
+                projekat.napravi(fajl);
+                ucitajStablo();
+                otvori(fajl);
+            } catch (FileAlreadyExistsException e) {
+                Poruke.greska("Fajl već postoji: " + fajl);
+            } catch (IOException e) {
+                Poruke.greska("Fajl nije napravljen: " + e.getMessage());
+            }
+        });
+    }
+
+    private void ucitajStablo() {
+        TreeItem<Cvor> koren = new TreeItem<>();
+        Map<String, TreeItem<Cvor>> folderi = new HashMap<>(Map.of("", koren));
+        stavke.clear();
+        try {
+            for (String fajl : projekat.fajlovi()) {
+                TreeItem<Cvor> stavka = new TreeItem<>(new Cvor(fajl.substring(fajl.lastIndexOf('/') + 1), fajl));
+                folder(fajl, folderi).getChildren().add(stavka);
+                stavke.put(fajl, stavka);
+            }
+        } catch (IOException e) {
+            Poruke.greska("Projekat ne može da se pročita: " + e.getMessage());
+        }
+        stablo.setRoot(koren);
+    }
+
+    private static TreeItem<Cvor> folder(String putanja, Map<String, TreeItem<Cvor>> folderi) {
+        String folder = putanja.contains("/") ? putanja.substring(0, putanja.lastIndexOf('/')) : "";
+        TreeItem<Cvor> postojeci = folderi.get(folder);
+        if (postojeci != null) return postojeci;
+        TreeItem<Cvor> novi = new TreeItem<>(new Cvor(folder.substring(folder.lastIndexOf('/') + 1), null));
+        novi.setExpanded(true);
+        folder(folder, folderi).getChildren().add(novi);
+        folderi.put(folder, novi);
+        return novi;
+    }
+
+    private void oboji() {
+        if (otvoren != null && kod.getLength() > 0) kod.setStyleSpans(0, Bojenje.oboji(kod.getText(), otvoren));
+    }
+
+    private void prikaziStatus() {
+        status.setText(otvoren == null ? "" : otvoren + (samoCitanje ? " (samo za čitanje)" : izmenjen ? " *" : " - sačuvano"));
+    }
+}
