@@ -13,6 +13,7 @@ import javafx.stage.Stage;
 import rs.raf.ispiti.editor.api.ApiKlijent;
 import rs.raf.ispiti.editor.api.Dto.KorisnikDto;
 import rs.raf.ispiti.editor.api.Dto.Uloga;
+import rs.raf.ispiti.editor.student.StudentEkran;
 import rs.raf.ispiti.editor.ui.PrijavaEkran;
 
 import java.util.function.BooleanSupplier;
@@ -80,7 +81,9 @@ public class EditorApp extends Application {
     }
 
     public void prikaziPocetnu() {
-        prikazi(new Label("Prijavljeni ste kao " + korisnik.punoIme()));
+        prikazi(korisnik.uloga() == Uloga.STUDENT
+                ? new StudentEkran(this)
+                : new Label("Prijavljeni ste kao " + korisnik.punoIme()));
     }
 
     private void odjavi() {
