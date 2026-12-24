@@ -13,9 +13,14 @@ import rs.raf.ispiti.editor.api.Dto.PolaganjeInfo;
 import rs.raf.ispiti.editor.api.Dto.PolaganjeZahtev;
 import rs.raf.ispiti.editor.api.Dto.PrijavaDto;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
+import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
 import rs.raf.ispiti.editor.ui.Pozadina;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 public class StudentEkran extends VBox {
@@ -75,11 +80,33 @@ public class StudentEkran extends VBox {
         }
         PolaganjeZahtev zahtev = new PolaganjeZahtev(
                 termin.getValue().id(), grupa.getValue().id(), indeks.getText().strip());
-        Pozadina.pokreni(this,
-                () -> app.api().post("/api/student/polaganje/provera", zahtev, PolaganjeInfo.class),
-                info -> {
-                    if (mozeDaRadi(info)) Poruke.info("Na spisku ste. Zadatak: " + info.nazivZadatka());
+        Pozadina.pokreni(this, () -> proveri(zahtev), info -> {
+            if (mozeDaRadi(info)) {
+                Pozadina.pokreni(this, () -> otvoriRad(zahtev, info), rad -> {
+                    RadEkran ekran = new RadEkran(app, info, rad);
+                    app.prikazi(ekran, ekran::sacuvaj);
                 });
+            }
+        });
+    }
+
+    private PolaganjeInfo proveri(PolaganjeZahtev zahtev) {
+        return app.api().post("/api/student/polaganje/provera", zahtev, PolaganjeInfo.class);
+    }
+
+    private Projekat otvoriRad(PolaganjeZahtev zahtev, PolaganjeInfo info) throws IOException {
+        if (info.preuzeto() != null && Files.exists(folderRada(info))) {
+            return new Projekat(folderRada(info));
+        }
+        byte[] zip = app.api().preuzmi("/api/student/polaganje/preuzimanje", zahtev);
+        Path folder = folderRada(info.preuzeto() != null ? info : proveri(zahtev));
+        return Projekat.raspakuj(zip, folder);
+    }
+
+    private Path folderRada(PolaganjeInfo info) {
+        String preuzeto = info.preuzeto().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        return Path.of(System.getProperty("user.home"), "raf-ispiti",
+                "student-" + app.korisnik().id(), "zadatak-" + info.zadatakId() + "-" + preuzeto);
     }
 
     private static boolean mozeDaRadi(PolaganjeInfo info) {
