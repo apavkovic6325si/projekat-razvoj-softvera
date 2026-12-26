@@ -1,8 +1,10 @@
 package rs.raf.ispiti.editor.ui;
 
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
@@ -10,16 +12,21 @@ import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.LineNumberFactory;
+import rs.raf.ispiti.editor.api.Dto.KomentarDto;
 import rs.raf.ispiti.editor.projekat.Projekat;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.stream.Collectors;
 
 public class RadniProstor extends BorderPane {
     private record Cvor(String naziv, String putanja) {
@@ -39,13 +46,13 @@ public class RadniProstor extends BorderPane {
     private String otvoren;
     private boolean windowsRedovi;
     private boolean izmenjen;
+    private List<KomentarDto> komentari = List.of();
 
     public RadniProstor(Projekat projekat, boolean samoCitanje) {
         this.projekat = projekat;
         this.samoCitanje = samoCitanje;
 
         kod.setEditable(false);
-        kod.setParagraphGraphicFactory(LineNumberFactory.get(kod));
         kod.plainTextChanges().subscribe(p -> {
             izmenjen = true;
             prikaziStatus();
@@ -88,11 +95,27 @@ public class RadniProstor extends BorderPane {
             otvoren = fajl;
             izmenjen = false;
             oboji();
+            prikaziKomentare();
             prikaziStatus();
             stablo.getSelectionModel().select(stavke.get(fajl));
         } catch (IOException e) {
             Poruke.greska("Fajl ne može da se otvori: " + e.getMessage());
         }
+    }
+
+    public void otvori(String fajl, int linija) {
+        if (!stavke.containsKey(fajl)) {
+            Poruke.greska("Fajl " + fajl + " ne postoji u ovom rešenju");
+            return;
+        }
+        otvori(fajl);
+        kod.moveTo(Math.min(linija, kod.getParagraphs().size()) - 1, 0);
+        kod.requestFollowCaret();
+    }
+
+    public void oznaciKomentare(List<KomentarDto> komentari) {
+        this.komentari = komentari;
+        prikaziKomentare();
     }
 
     public boolean sacuvaj() {
@@ -156,6 +179,27 @@ public class RadniProstor extends BorderPane {
 
     private void oboji() {
         if (otvoren != null && kod.getLength() > 0) kod.setStyleSpans(0, Bojenje.oboji(kod.getText(), otvoren));
+    }
+
+    private void prikaziKomentare() {
+        for (int i = 0; i < kod.getParagraphs().size(); i++) {
+            kod.setParagraphStyle(i, komentarNaLiniji(i + 1).isEmpty() ? List.of() : List.of("linija-sa-komentarom"));
+        }
+        IntFunction<Node> brojevi = LineNumberFactory.get(kod);
+        kod.setParagraphGraphicFactory(i -> {
+            String tekst = komentarNaLiniji(i + 1);
+            Label znak = new Label(tekst.isEmpty() ? "" : "●");
+            znak.getStyleClass().add("znak-komentara");
+            if (!tekst.isEmpty()) znak.setTooltip(new Tooltip(tekst));
+            return new HBox(znak, brojevi.apply(i));
+        });
+    }
+
+    private String komentarNaLiniji(int linija) {
+        return komentari.stream()
+                .filter(k -> k.fajl().equals(otvoren) && k.linija() == linija)
+                .map(KomentarDto::tekst)
+                .collect(Collectors.joining("\n"));
     }
 
     private void prikaziStatus() {

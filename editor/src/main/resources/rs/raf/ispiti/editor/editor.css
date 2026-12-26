@@ -17,3 +17,7 @@
 .code-area .tekst { -fx-fill: #0a7d3b; }
 .code-area .broj { -fx-fill: #b35900; }
 .code-area .kljucna { -fx-fill: #2457c5; -fx-font-weight: bold; }
+
+.panel { -fx-pref-width: 320; -fx-padding: 12; }
+.linija-sa-komentarom { -fx-background-color: #fff3c4; }
+.znak-komentara { -fx-text-fill: #d97706; -fx-min-width: 14; -fx-pref-width: 14; }
