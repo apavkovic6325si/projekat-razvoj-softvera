@@ -7,11 +7,13 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import rs.raf.ispiti.editor.EditorApp;
+import rs.raf.ispiti.editor.api.ApiGreska;
 import rs.raf.ispiti.editor.api.Dto;
 import rs.raf.ispiti.editor.api.Dto.GrupaDto;
 import rs.raf.ispiti.editor.api.Dto.PolaganjeInfo;
 import rs.raf.ispiti.editor.api.Dto.PolaganjeZahtev;
 import rs.raf.ispiti.editor.api.Dto.PrijavaDto;
+import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
 import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
@@ -98,9 +100,18 @@ public class StudentEkran extends VBox {
         if (info.preuzeto() != null && Files.exists(folderRada(info))) {
             return new Projekat(folderRada(info));
         }
-        byte[] zip = app.api().preuzmi("/api/student/polaganje/preuzimanje", zahtev);
+        byte[] zip = info.predato() != null
+                ? predatoResenje(info.zadatakId())
+                : app.api().preuzmi("/api/student/polaganje/preuzimanje", zahtev);
         Path folder = folderRada(info.preuzeto() != null ? info : proveri(zahtev));
         return Projekat.raspakuj(zip, folder);
+    }
+
+    private byte[] predatoResenje(Long zadatakId) {
+        for (ResenjeDto r : app.api().get("/api/student/resenja", ResenjeDto[].class)) {
+            if (r.zadatakId().equals(zadatakId)) return app.api().preuzmi("/api/student/resenja/" + r.id() + "/fajl");
+        }
+        throw new ApiGreska("Predato rešenje nije pronađeno na serveru");
     }
 
     private Path folderRada(PolaganjeInfo info) {
