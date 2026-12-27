@@ -40,7 +40,7 @@ public class TerminPanel extends HBox {
         setPrefHeight(340);
         VBox zadaci = karticaGrupa();
         HBox.setHgrow(zadaci, Priority.ALWAYS);
-        getChildren().add(zadaci);
+        getChildren().addAll(zadaci, new SpisakPanel(api, termin));
         osvezi();
     }
 
