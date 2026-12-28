@@ -7,6 +7,11 @@ import rs.raf.ispiti.editor.EditorApp;
 public class NastavnikEkran extends TabPane {
     public NastavnikEkran(EditorApp app) {
         setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
-        getTabs().add(new Tab("Priprema polaganja", new PripremaEkran(app)));
+        ResenjaEkran resenja = new ResenjaEkran(app);
+        Tab resenjaKartica = new Tab("Rešenja studenata", resenja);
+        resenjaKartica.setOnSelectionChanged(e -> {
+            if (resenjaKartica.isSelected()) resenja.osvezi();
+        });
+        getTabs().addAll(new Tab("Priprema polaganja", new PripremaEkran(app)), resenjaKartica);
     }
 }
