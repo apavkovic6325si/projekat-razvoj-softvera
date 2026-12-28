@@ -1,6 +1,8 @@
 package rs.raf.ispiti.editor.nastavnik;
 
+import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -18,12 +20,14 @@ import rs.raf.ispiti.editor.api.Dto.PredmetDto;
 import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
 import rs.raf.ispiti.editor.api.Dto.RokDto;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
+import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
 import rs.raf.ispiti.editor.ui.Pozadina;
 import rs.raf.ispiti.editor.ui.Tabela;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +42,7 @@ public class ResenjaEkran extends VBox {
     private final TextField indeks = new TextField();
     private final TableView<ResenjeDto> tabela = new TableView<>();
 
-    public ResenjaEkran(EditorApp app) {
+    public ResenjaEkran(EditorApp app, Parent roditelj) {
         api = app.api();
         getStyleClass().add("strana");
 
@@ -86,7 +90,13 @@ public class ResenjaEkran extends VBox {
         tabela.getColumns().add(Tabela.kolona("Minuta", 70, ResenjeDto::trajanjeMinuta));
         tabela.getColumns().add(Tabela.kolona("Poeni", 70, ResenjeDto::poeni));
         tabela.setPlaceholder(new Label("Nema rešenja za izabrane kriterijume"));
-        VBox lista = new VBox(tabela);
+        Button pregledaj = new Button("Pregledaj i oceni");
+        pregledaj.disableProperty().bind(Bindings.createBooleanBinding(() -> {
+            ResenjeDto r = tabela.getSelectionModel().getSelectedItem();
+            return r == null || r.predato() == null;
+        }, tabela.getSelectionModel().selectedItemProperty()));
+        pregledaj.setOnAction(e -> pregledaj(app, roditelj, tabela.getSelectionModel().getSelectedItem()));
+        VBox lista = new VBox(tabela, pregledaj);
         lista.getStyleClass().add("kartica");
         VBox.setVgrow(tabela, Priority.ALWAYS);
         VBox.setVgrow(lista, Priority.ALWAYS);
@@ -132,6 +142,16 @@ public class ResenjaEkran extends VBox {
             Pozadina.pokreni(this, () -> Files.write(fajl.toPath(), zip),
                     putanja -> Poruke.info("Rešenja su sačuvana u " + putanja));
         });
+    }
+
+    private void pregledaj(EditorApp app, Parent roditelj, ResenjeDto resenje) {
+        Pozadina.pokreni(this, () -> {
+            Path folder = Files.createTempDirectory("raf-pregled").resolve("projekat");
+            return Projekat.raspakuj(api.preuzmi("/api/nastavnik/resenja/" + resenje.id() + "/fajl"), folder);
+        }, projekat -> app.prikazi(new PregledEkran(api, resenje, projekat, () -> {
+            app.prikazi(roditelj);
+            prikazi();
+        })));
     }
 
     private String upit() {

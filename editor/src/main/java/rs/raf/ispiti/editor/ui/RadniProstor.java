@@ -1,5 +1,7 @@
 package rs.raf.ispiti.editor.ui;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.StringBinding;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
@@ -111,6 +113,20 @@ public class RadniProstor extends BorderPane {
         otvori(fajl);
         kod.moveTo(Math.min(linija, kod.getParagraphs().size()) - 1, 0);
         kod.requestFollowCaret();
+    }
+
+    public String otvoren() {
+        return otvoren;
+    }
+
+    public int linijaKursora() {
+        return kod.getCurrentParagraph() + 1;
+    }
+
+    public StringBinding mestoKursora() {
+        return Bindings.createStringBinding(
+                () -> otvoren == null ? "" : otvoren + ", linija " + linijaKursora(),
+                kod.currentParagraphProperty(), status.textProperty());
     }
 
     public void oznaciKomentare(List<KomentarDto> komentari) {
