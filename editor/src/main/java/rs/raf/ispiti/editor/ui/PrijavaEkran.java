@@ -24,9 +24,12 @@ public class PrijavaEkran extends StackPane {
                 Poruke.greska("Unesite email i lozinku");
                 return;
             }
+            String adresa = server.getText();
+            String unetEmail = email.getText();
+            String unetaLozinka = lozinka.getText();
             Pozadina.pokreni(this,
-                    () -> app.api().prijava(server.getText(), email.getText(), lozinka.getText()),
-                    korisnik -> app.prijavljen(korisnik, server.getText()));
+                    () -> app.api().prijava(adresa, unetEmail, unetaLozinka),
+                    korisnik -> app.prijavljen(korisnik, adresa));
         });
 
         Label naslov = new Label("Prijava");

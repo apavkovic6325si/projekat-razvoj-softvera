@@ -131,7 +131,7 @@ public class ApiKlijent {
         } catch (ConnectException | HttpConnectTimeoutException e) {
             throw new ApiGreska("Server nije dostupan: " + server);
         } catch (IOException e) {
-            throw new ApiGreska("Prekinuta je veza sa serverom. Pokušajte ponovo.");
+            throw new PrekinutaVeza();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ApiGreska("Zahtev je prekinut");
