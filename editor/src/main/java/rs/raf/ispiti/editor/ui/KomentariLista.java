@@ -16,7 +16,9 @@ public class KomentariLista extends ListView<KomentarDto> {
         setPlaceholder(new Label("Nema komentara"));
         setCellFactory(l -> new Celija());
         setOnMouseClicked(e -> otvoriIzabrani());
-        setOnKeyReleased(e -> otvoriIzabrani());
+        setOnKeyReleased(e -> {
+            if (e.getCode().isArrowKey()) otvoriIzabrani();
+        });
     }
 
     public void prikazi(List<KomentarDto> komentari) {

@@ -9,6 +9,7 @@ import javafx.scene.layout.VBox;
 import rs.raf.ispiti.editor.EditorApp;
 import rs.raf.ispiti.editor.api.Dto.KomentarDto;
 import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
+import rs.raf.ispiti.editor.projekat.PrivremeniProjekti;
 import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.KomentariLista;
 import rs.raf.ispiti.editor.ui.RadniProstor;
@@ -22,7 +23,10 @@ public class OcenaEkran extends BorderPane {
         lista.prikazi(komentari);
 
         Button nazad = new Button("Nazad");
-        nazad.setOnAction(e -> app.prikaziPocetnu());
+        nazad.setOnAction(e -> {
+            PrivremeniProjekti.obrisi();
+            app.prikaziPocetnu();
+        });
         Label naslov = new Label(resenje.nazivZadatka() + " (" + resenje.nazivGrupe() + ")");
         naslov.getStyleClass().add("podnaslov");
         setTop(new ToolBar(nazad, naslov));

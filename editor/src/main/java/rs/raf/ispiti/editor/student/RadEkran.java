@@ -9,24 +9,24 @@ import rs.raf.ispiti.editor.EditorApp;
 import rs.raf.ispiti.editor.api.Dto;
 import rs.raf.ispiti.editor.api.Dto.PolaganjeInfo;
 import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
-import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
 import rs.raf.ispiti.editor.ui.Pozadina;
 import rs.raf.ispiti.editor.ui.RadniProstor;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 public class RadEkran extends BorderPane {
     private final EditorApp app;
     private final PolaganjeInfo info;
-    private final Projekat projekat;
+    private final LokalniRad rad;
     private final RadniProstor prostor;
 
-    public RadEkran(EditorApp app, PolaganjeInfo info, Projekat projekat) {
+    public RadEkran(EditorApp app, PolaganjeInfo info, LokalniRad rad) {
         this.app = app;
         this.info = info;
-        this.projekat = projekat;
-        prostor = new RadniProstor(projekat, false);
+        this.rad = rad;
+        prostor = new RadniProstor(rad.projekat(), false);
 
         Label naslov = new Label(info.nazivZadatka() + " (" + info.grupa() + ")");
         naslov.getStyleClass().add("podnaslov");
@@ -52,14 +52,31 @@ public class RadEkran extends BorderPane {
     }
 
     private void predaj() {
-        if (!prostor.sacuvaj() || !Poruke.potvrda("Predati rešenje? Do kraja termina možete da ga predate ponovo, "
-                + "a nova predaja zamenjuje prethodnu.")) {
-            return;
+        if (!prostor.sacuvaj()) return;
+        Pozadina.pokreni(this, this::poslednjaPredaja, predato -> {
+            String pitanje = rad.serverImaNoviju(predato)
+                    ? "Na serveru je predaja od " + Dto.vreme(predato) + " koju ova kopija ne sadrži, npr. sa drugog računara.\n"
+                    + "Ako nastavite, zamenićete je ovom verzijom. Predati rešenje?"
+                    : "Predati rešenje? Do kraja termina možete da ga predate ponovo, a nova predaja zamenjuje prethodnu.";
+            if (Poruke.potvrda(pitanje)) posalji();
+        });
+    }
+
+    private LocalDateTime poslednjaPredaja() {
+        for (ResenjeDto r : app.api().get("/api/student/resenja", ResenjeDto[].class)) {
+            if (r.zadatakId().equals(info.zadatakId())) return r.predato();
         }
+        return null;
+    }
+
+    private void posalji() {
         String naziv = app.korisnik().brojIndeksa().replaceAll("[^A-Za-z0-9]+", "_") + ".zip";
-        Pozadina.pokreni(this,
-                () -> app.api().posaljiZip("/api/student/polaganje/predaja",
-                        Map.of("zadatakId", info.zadatakId().toString()), naziv, projekat.spakuj(), ResenjeDto.class),
+        Pozadina.pokreni(this, () -> {
+                    ResenjeDto resenje = app.api().posaljiZip("/api/student/polaganje/predaja",
+                            Map.of("zadatakId", info.zadatakId().toString()), naziv, rad.projekat().spakuj(), ResenjeDto.class);
+                    rad.zapamtiPredaju(resenje.predato());
+                    return resenje;
+                },
                 resenje -> Poruke.info("Rešenje je uspešno predato " + Dto.vreme(resenje.predato())));
     }
 

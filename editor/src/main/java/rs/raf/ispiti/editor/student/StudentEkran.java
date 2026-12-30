@@ -19,18 +19,19 @@ import rs.raf.ispiti.editor.api.Dto.PolaganjeZahtev;
 import rs.raf.ispiti.editor.api.Dto.PrijavaDto;
 import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
+import rs.raf.ispiti.editor.projekat.PrivremeniProjekti;
 import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
 import rs.raf.ispiti.editor.ui.Pozadina;
 import rs.raf.ispiti.editor.ui.Tabela;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 public class StudentEkran extends VBox {
+    private static final Path RADOVI = Path.of(System.getProperty("user.home"), "raf-ispiti");
+
     private final EditorApp app;
     private final ComboBox<TerminDto> termin = new ComboBox<>();
     private final ComboBox<GrupaDto> grupa = new ComboBox<>();
@@ -81,7 +82,9 @@ public class StudentEkran extends VBox {
         forma.addRow(2, new Label("Student"), new Label(app.korisnik().punoIme()));
         forma.addRow(3, new Label("Broj indeksa"), indeks);
         forma.add(dugme, 1, 4);
-        kartica.getChildren().add(forma);
+        Label napomena = new Label("Prikazani su samo termini i grupe za koje ste na spisku prijavljenih.");
+        napomena.getStyleClass().add("sivo");
+        kartica.getChildren().addAll(napomena, forma);
         return kartica;
     }
 
@@ -93,28 +96,47 @@ public class StudentEkran extends VBox {
         PolaganjeZahtev zahtev = new PolaganjeZahtev(
                 termin.getValue().id(), grupa.getValue().id(), indeks.getText().strip());
         Pozadina.pokreni(this, () -> proveri(zahtev), info -> {
-            if (mozeDaRadi(info)) {
-                Pozadina.pokreni(this, () -> otvoriRad(zahtev, info), rad -> {
-                    RadEkran ekran = new RadEkran(app, info, rad);
-                    app.prikazi(ekran, ekran::sacuvaj);
-                });
-            }
+            if (mozeDaRadi(info)) otvoriRad(zahtev, info);
         });
+    }
+
+    private void otvoriRad(PolaganjeZahtev zahtev, PolaganjeInfo info) {
+        LokalniRad lokalni = info.preuzeto() == null ? null : lokalniRad(info);
+        if (lokalni != null && lokalni.postoji()) {
+            Boolean saServera = lokalni.serverImaNoviju(info.predato()) ? izaberiVerziju(info) : Boolean.FALSE;
+            if (saServera == null) return;
+            if (!saServera) {
+                prikaziRad(info, lokalni);
+                return;
+            }
+        }
+        Pozadina.pokreni(this, () -> preuzmiRad(zahtev, info), rad -> prikaziRad(info, rad));
+    }
+
+    private static Boolean izaberiVerziju(PolaganjeInfo info) {
+        return Poruke.izbor("Na serveru je rešenje predato " + Dto.vreme(info.predato())
+                        + ", a kopija na ovom računaru ne sadrži tu predaju.\n"
+                        + "Koju verziju želite da otvorite?\n\n"
+                        + "Ako izaberete verziju sa servera, kopija sa ovog računara ostaje sačuvana u folderu " + RADOVI + ".",
+                "Verzija sa servera", "Kopija sa ovog računara");
+    }
+
+    private void prikaziRad(PolaganjeInfo info, LokalniRad rad) {
+        RadEkran ekran = new RadEkran(app, info, rad);
+        app.prikazi(ekran, ekran::sacuvaj);
     }
 
     private PolaganjeInfo proveri(PolaganjeZahtev zahtev) {
         return app.api().post("/api/student/polaganje/provera", zahtev, PolaganjeInfo.class);
     }
 
-    private Projekat otvoriRad(PolaganjeZahtev zahtev, PolaganjeInfo info) throws IOException {
-        if (info.preuzeto() != null && Files.exists(folderRada(info))) {
-            return new Projekat(folderRada(info));
-        }
+    private LokalniRad preuzmiRad(PolaganjeZahtev zahtev, PolaganjeInfo info) throws IOException {
         byte[] zip = info.predato() != null
                 ? predatoResenje(info.zadatakId())
                 : app.api().preuzmi("/api/student/polaganje/preuzimanje", zahtev);
-        Path folder = folderRada(info.preuzeto() != null ? info : proveri(zahtev));
-        return Projekat.raspakuj(zip, folder);
+        LokalniRad rad = lokalniRad(info.preuzeto() != null ? info : proveri(zahtev));
+        rad.raspakuj(zip, info.predato());
+        return rad;
     }
 
     private byte[] predatoResenje(Long zadatakId) {
@@ -124,10 +146,8 @@ public class StudentEkran extends VBox {
         throw new ApiGreska("Predato rešenje nije pronađeno na serveru");
     }
 
-    private Path folderRada(PolaganjeInfo info) {
-        String preuzeto = info.preuzeto().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-        return Path.of(System.getProperty("user.home"), "raf-ispiti",
-                "student-" + app.korisnik().id(), "zadatak-" + info.zadatakId() + "-" + preuzeto);
+    private LokalniRad lokalniRad(PolaganjeInfo info) {
+        return new LokalniRad(RADOVI, app.korisnik().id(), info.zadatakId(), info.preuzeto());
     }
 
     private VBox mojaResenja(List<ResenjeDto> resenja) {
@@ -160,9 +180,8 @@ public class StudentEkran extends VBox {
     private void pogledaj(ResenjeDto resenje) {
         String putanja = "/api/student/resenja/" + resenje.id();
         Pozadina.pokreni(this, () -> {
-            Path folder = Files.createTempDirectory("raf-ocena").resolve("projekat");
-            Projekat projekat = Projekat.raspakuj(app.api().preuzmi(putanja + "/fajl"), folder);
             List<KomentarDto> komentari = List.of(app.api().get(putanja + "/komentari", KomentarDto[].class));
+            Projekat projekat = PrivremeniProjekti.raspakuj(app.api().preuzmi(putanja + "/fajl"));
             return new Ocenjeno(projekat, komentari);
         }, o -> app.prikazi(new OcenaEkran(app, resenje, o.projekat(), o.komentari())));
     }
