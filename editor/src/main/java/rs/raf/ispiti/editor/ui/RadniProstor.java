@@ -1,5 +1,6 @@
 package rs.raf.ispiti.editor.ui;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.StringBinding;
 import javafx.scene.Node;
@@ -46,6 +47,7 @@ public class RadniProstor extends BorderPane {
     private final Label status = new Label();
 
     private String otvoren;
+    private boolean tekstualan;
     private boolean windowsRedovi;
     private boolean izmenjen;
     private List<KomentarDto> komentari = List.of();
@@ -85,11 +87,16 @@ public class RadniProstor extends BorderPane {
     }
 
     public void otvori(String fajl) {
-        if (fajl.equals(otvoren) || !sacuvaj()) return;
+        if (fajl.equals(otvoren)) return;
+        if (!sacuvaj()) {
+            vratiIzbor();
+            return;
+        }
         try {
             String tekst = projekat.procitaj(fajl);
+            tekstualan = tekst != null;
             windowsRedovi = tekst != null && tekst.contains("\r\n");
-            kod.replaceText(tekst == null ? "Ovaj fajl nije tekst, pa ne može da se prikaže." : tekst);
+            kod.replaceText(tekst == null ? "Ovaj fajl nije tekst ili je prevelik, pa ne može da se prikaže." : tekst);
             kod.getUndoManager().forgetHistory();
             kod.setEditable(!samoCitanje && tekst != null);
             kod.moveTo(0);
@@ -102,7 +109,15 @@ public class RadniProstor extends BorderPane {
             stablo.getSelectionModel().select(stavke.get(fajl));
         } catch (IOException e) {
             Poruke.greska("Fajl ne može da se otvori: " + e.getMessage());
+            vratiIzbor();
         }
+    }
+
+    private void vratiIzbor() {
+        Platform.runLater(() -> {
+            if (otvoren == null) stablo.getSelectionModel().clearSelection();
+            else stablo.getSelectionModel().select(stavke.get(otvoren));
+        });
     }
 
     public void otvori(String fajl, int linija) {
@@ -111,12 +126,21 @@ public class RadniProstor extends BorderPane {
             return;
         }
         otvori(fajl);
-        kod.moveTo(Math.min(linija, kod.getParagraphs().size()) - 1, 0);
+        if (!fajl.equals(otvoren)) return;
+        if (linija > kod.getParagraphs().size()) {
+            Poruke.greska("Fajl " + fajl + " nema liniju " + linija);
+            return;
+        }
+        kod.moveTo(linija - 1, 0);
         kod.requestFollowCaret();
     }
 
     public String otvoren() {
         return otvoren;
+    }
+
+    public boolean mozeKomentar() {
+        return otvoren != null && tekstualan;
     }
 
     public int linijaKursora() {
@@ -125,7 +149,8 @@ public class RadniProstor extends BorderPane {
 
     public StringBinding mestoKursora() {
         return Bindings.createStringBinding(
-                () -> otvoren == null ? "" : otvoren + ", linija " + linijaKursora(),
+                () -> otvoren == null ? "" : mozeKomentar() ? otvoren + ", linija " + linijaKursora()
+                        : otvoren + " ne može da se komentariše",
                 kod.currentParagraphProperty(), status.textProperty());
     }
 
