@@ -12,14 +12,17 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import rs.raf.ispiti.editor.EditorApp;
 import rs.raf.ispiti.editor.api.ApiKlijent;
 import rs.raf.ispiti.editor.api.Dto;
 import rs.raf.ispiti.editor.api.Dto.GrupaDto;
+import rs.raf.ispiti.editor.api.Dto.KorisnikDto;
 import rs.raf.ispiti.editor.api.Dto.PredmetDto;
 import rs.raf.ispiti.editor.api.Dto.ResenjeDto;
 import rs.raf.ispiti.editor.api.Dto.RokDto;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
+import rs.raf.ispiti.editor.projekat.PrivremeniProjekti;
 import rs.raf.ispiti.editor.projekat.Projekat;
 import rs.raf.ispiti.editor.ui.Poruke;
 import rs.raf.ispiti.editor.ui.Pozadina;
@@ -27,7 +30,6 @@ import rs.raf.ispiti.editor.ui.Tabela;
 
 import java.io.File;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,11 +43,14 @@ public class ResenjaEkran extends VBox {
     private final TextField ucionica = new TextField();
     private final TextField indeks = new TextField();
     private final TableView<ResenjeDto> tabela = new TableView<>();
+    private List<TerminDto> sviTermini = List.of();
 
     public ResenjaEkran(EditorApp app, Parent roditelj) {
         api = app.api();
         getStyleClass().add("strana");
 
+        predmet.valueProperty().addListener((o, staro, novo) -> osveziTermine());
+        rok.valueProperty().addListener((o, staro, novo) -> osveziTermine());
         termin.valueProperty().addListener((o, staro, novo) -> {
             grupa.getItems().clear();
             if (novo == null) return;
@@ -107,37 +112,49 @@ public class ResenjaEkran extends VBox {
     }
 
     public void osvezi() {
-        String upit = upit();
+        Map<String, Object> kriterijumi = kriterijumi();
         Pozadina.pokreni(this, () -> new Podaci(
                 api.get("/api/nastavnik/predmeti", PredmetDto[].class),
                 api.get("/api/nastavnik/rokovi", RokDto[].class),
                 api.get("/api/nastavnik/termini", TerminDto[].class),
-                api.get("/api/nastavnik/resenja" + upit, ResenjeDto[].class)), p -> {
-            dopuni(predmet, p.predmeti());
-            dopuni(rok, p.rokovi());
-            dopuni(termin, p.termini());
+                api.get("/api/nastavnik/resenja" + upit(kriterijumi), ResenjeDto[].class)), p -> {
+            dopuni(predmet, List.of(p.predmeti()));
+            dopuni(rok, List.of(p.rokovi()));
+            sviTermini = List.of(p.termini());
+            osveziTermine();
             tabela.getItems().setAll(p.resenja());
         });
     }
 
-    private static <T> void dopuni(ComboBox<T> lista, T[] stavke) {
+    private static <T> void dopuni(ComboBox<T> lista, List<T> stavke) {
         for (T s : stavke) {
             if (!lista.getItems().contains(s)) lista.getItems().add(s);
         }
     }
 
+    private void osveziTermine() {
+        List<TerminDto> odgovaraju = sviTermini.stream()
+                .filter(t -> predmet.getValue() == null || predmet.getValue().equals(t.predmet()))
+                .filter(t -> rok.getValue() == null || rok.getValue().equals(t.rok()))
+                .toList();
+        if (!odgovaraju.contains(termin.getValue())) termin.setValue(null);
+        termin.getItems().retainAll(odgovaraju);
+        dopuni(termin, odgovaraju);
+    }
+
     private void prikazi() {
-        String upit = upit();
-        Pozadina.pokreni(this, () -> api.get("/api/nastavnik/resenja" + upit, ResenjeDto[].class),
+        Map<String, Object> kriterijumi = kriterijumi();
+        Pozadina.pokreni(this, () -> api.get("/api/nastavnik/resenja" + upit(kriterijumi), ResenjeDto[].class),
                 resenja -> tabela.getItems().setAll(resenja));
     }
 
     private void preuzmi() {
-        String upit = upit();
-        Pozadina.pokreni(this, () -> api.preuzmi("/api/nastavnik/resenja/arhiva" + upit), zip -> {
+        Window prozor = getScene().getWindow();
+        Map<String, Object> kriterijumi = kriterijumi();
+        Pozadina.pokreni(this, () -> api.preuzmi("/api/nastavnik/resenja/arhiva" + upit(kriterijumi)), zip -> {
             FileChooser izbor = new FileChooser();
             izbor.setInitialFileName("resenja.zip");
-            File fajl = izbor.showSaveDialog(getScene().getWindow());
+            File fajl = izbor.showSaveDialog(prozor);
             if (fajl == null) return;
             Pozadina.pokreni(this, () -> Files.write(fajl.toPath(), zip),
                     putanja -> Poruke.info("Rešenja su sačuvana u " + putanja));
@@ -145,24 +162,38 @@ public class ResenjaEkran extends VBox {
     }
 
     private void pregledaj(EditorApp app, Parent roditelj, ResenjeDto resenje) {
-        Pozadina.pokreni(this, () -> {
-            Path folder = Files.createTempDirectory("raf-pregled").resolve("projekat");
-            return Projekat.raspakuj(api.preuzmi("/api/nastavnik/resenja/" + resenje.id() + "/fajl"), folder);
-        }, projekat -> app.prikazi(new PregledEkran(api, resenje, projekat, () -> {
+        Pozadina.pokreni(roditelj, () -> {
+            String putanja = "/api/nastavnik/resenja/" + resenje.id();
+            ResenjeDto trenutno = api.get(putanja, ResenjeDto.class);
+            return new ZaPregled(trenutno, PrivremeniProjekti.raspakuj(api.preuzmi(putanja + "/fajl")));
+        }, z -> app.prikazi(new PregledEkran(api, z.resenje(), z.projekat(), () -> {
+            PrivremeniProjekti.obrisi();
             app.prikazi(roditelj);
             prikazi();
         })));
     }
 
-    private String upit() {
+    private record ZaPregled(ResenjeDto resenje, Projekat projekat) {
+    }
+
+    private Map<String, Object> kriterijumi() {
         Map<String, Object> p = new HashMap<>();
         p.put("predmetId", predmet.getValue() == null ? null : predmet.getValue().id());
         p.put("rokId", rok.getValue() == null ? null : rok.getValue().id());
         p.put("terminId", termin.getValue() == null ? null : termin.getValue().id());
         p.put("grupaId", grupa.getValue() == null ? null : grupa.getValue().id());
         p.put("ucionica", ucionica.getText());
-        p.put("brojIndeksa", indeks.getText());
-        return ApiKlijent.upit(p);
+        p.put("brojIndeksa", indeks.getText().strip());
+        return p;
+    }
+
+    private String upit(Map<String, Object> kriterijumi) {
+        String unet = (String) kriterijumi.get("brojIndeksa");
+        if (!unet.isEmpty()) {
+            KorisnikDto[] studenti = api.get("/api/nastavnik/korisnici?uloga=STUDENT", KorisnikDto[].class);
+            kriterijumi.put("brojIndeksa", SpisakCsv.stvarniIndeks(unet, studenti));
+        }
+        return ApiKlijent.upit(kriterijumi);
     }
 
     private static VBox polje(String naziv, Node unos) {

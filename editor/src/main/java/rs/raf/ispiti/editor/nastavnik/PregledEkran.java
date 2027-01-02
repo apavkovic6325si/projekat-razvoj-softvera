@@ -9,7 +9,9 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import rs.raf.ispiti.editor.api.ApiGreska;
 import rs.raf.ispiti.editor.api.ApiKlijent;
+import rs.raf.ispiti.editor.api.Dto;
 import rs.raf.ispiti.editor.api.Dto.KomentarDto;
 import rs.raf.ispiti.editor.api.Dto.KomentarZahtev;
 import rs.raf.ispiti.editor.api.Dto.PoeniZahtev;
@@ -24,6 +26,7 @@ import java.util.List;
 
 public class PregledEkran extends BorderPane {
     private final ApiKlijent api;
+    private final ResenjeDto resenje;
     private final String putanja;
     private final RadniProstor prostor;
     private final KomentariLista komentari;
@@ -32,6 +35,7 @@ public class PregledEkran extends BorderPane {
 
     public PregledEkran(ApiKlijent api, ResenjeDto resenje, Projekat projekat, Runnable nazad) {
         this.api = api;
+        this.resenje = resenje;
         putanja = "/api/nastavnik/resenja/" + resenje.id();
         prostor = new RadniProstor(projekat, true);
         komentari = new KomentariLista(prostor);
@@ -79,25 +83,44 @@ public class PregledEkran extends BorderPane {
     private void sacuvajPoene() {
         int broj;
         try {
-            broj = Integer.parseInt(poeni.getText().strip());
-        } catch (NumberFormatException e) {
-            Poruke.greska("Poeni moraju biti ceo broj od 0 do 100");
+            broj = UnosOcene.poeni(poeni.getText());
+        } catch (ApiGreska e) {
+            Poruke.greska(e.getMessage());
             return;
         }
-        Pozadina.pokreni(this, () -> api.put(putanja + "/poeni", new PoeniZahtev(broj), ResenjeDto.class),
-                r -> Poruke.info("Sačuvano poena: " + r.poeni()));
+        Pozadina.pokreni(this, () -> {
+            proveriDaNijePonovoPredato();
+            return api.put(putanja + "/poeni", new PoeniZahtev(broj), ResenjeDto.class);
+        }, r -> Poruke.info("Sačuvano poena: " + r.poeni()));
     }
 
     private void dodajKomentar() {
-        if (prostor.otvoren() == null || tekst.getText().isBlank()) {
-            Poruke.greska("Izaberite liniju koda i upišite komentar");
+        if (!prostor.mozeKomentar()) {
+            Poruke.greska("Izaberite liniju koda. Fajl čiji se sadržaj ne prikazuje ne može da se komentariše.");
             return;
         }
-        KomentarZahtev zahtev = new KomentarZahtev(prostor.otvoren(), prostor.linijaKursora(), tekst.getText().strip());
-        Pozadina.pokreni(this, () -> api.post(putanja + "/komentari", zahtev, KomentarDto.class), k -> {
+        KomentarZahtev zahtev;
+        try {
+            zahtev = new KomentarZahtev(prostor.otvoren(), prostor.linijaKursora(), UnosOcene.komentar(tekst.getText()));
+        } catch (ApiGreska e) {
+            Poruke.greska(e.getMessage());
+            return;
+        }
+        Pozadina.pokreni(this, () -> {
+            proveriDaNijePonovoPredato();
+            return api.post(putanja + "/komentari", zahtev, KomentarDto.class);
+        }, k -> {
             tekst.clear();
             ucitajKomentare();
         });
+    }
+
+    private void proveriDaNijePonovoPredato() {
+        ResenjeDto trenutno = api.get(putanja, ResenjeDto.class);
+        if (!resenje.predato().equals(trenutno.predato())) {
+            throw new ApiGreska("Student je u međuvremenu ponovo predao rešenje (" + Dto.vreme(trenutno.predato()) + "), "
+                    + "a vi gledate stariju verziju. Vratite se na spisak i ponovo otvorite rešenje.");
+        }
     }
 
     private void obrisiKomentar() {
