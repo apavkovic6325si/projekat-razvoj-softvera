@@ -67,12 +67,14 @@ public class TerminPanel extends HBox {
         TextField nazivGrupe = new TextField();
         nazivGrupe.setPromptText("Nova grupa");
         Button dodaj = new Button("Dodaj grupu");
-        dodaj.setOnAction(e -> Pozadina.pokreni(this,
-                () -> api.post("/api/nastavnik/termini/" + termin.id() + "/grupe", new GrupaZahtev(nazivGrupe.getText()), GrupaDto.class),
-                g -> {
-                    nazivGrupe.clear();
-                    osvezi();
-                }));
+        dodaj.setMinWidth(USE_PREF_SIZE);
+        dodaj.setOnAction(e -> {
+            GrupaZahtev zahtev = new GrupaZahtev(nazivGrupe.getText());
+            Pozadina.pokreni(this, () -> api.post("/api/nastavnik/termini/" + termin.id() + "/grupe", zahtev, GrupaDto.class), g -> {
+                nazivGrupe.clear();
+                osvezi();
+            });
+        });
 
         TextField naziv = new TextField();
         naziv.setPromptText("Naziv zadatka");

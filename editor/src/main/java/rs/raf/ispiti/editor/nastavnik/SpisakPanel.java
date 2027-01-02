@@ -6,15 +6,13 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import rs.raf.ispiti.editor.api.ApiGreska;
 import rs.raf.ispiti.editor.api.ApiKlijent;
 import rs.raf.ispiti.editor.api.Dto.GrupaDto;
 import rs.raf.ispiti.editor.api.Dto.KorisnikDto;
-import rs.raf.ispiti.editor.api.Dto.KorisnikZahtev;
 import rs.raf.ispiti.editor.api.Dto.PrijavaDto;
-import rs.raf.ispiti.editor.api.Dto.PrijavaStavka;
 import rs.raf.ispiti.editor.api.Dto.TerminDto;
-import rs.raf.ispiti.editor.api.Dto.Uloga;
 import rs.raf.ispiti.editor.api.Dto.UnosSpiska;
 import rs.raf.ispiti.editor.api.Dto.UnosSpiskaOdgovor;
 import rs.raf.ispiti.editor.ui.Poruke;
@@ -25,20 +23,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class SpisakPanel extends VBox {
-    private static final String ZNAKOVI = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    record Plan(List<PrijavaStavka> stavke, List<SpisakCsv.Red> bezNaloga) {
-    }
-
     private final ApiKlijent api;
     private final String putanjaTermina;
     private final TableView<PrijavaDto> tabela = new TableView<>();
@@ -73,12 +60,13 @@ public class SpisakPanel extends VBox {
         FileChooser izbor = new FileChooser();
         izbor.setTitle("Spisak prijavljenih");
         izbor.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv", "*.txt"));
-        File fajl = izbor.showOpenDialog(getScene().getWindow());
+        Window prozor = getScene().getWindow();
+        File fajl = izbor.showOpenDialog(prozor);
         if (fajl == null) return;
         Pozadina.pokreni(this, () -> napraviPlan(Files.readAllBytes(fajl.toPath())), plan -> {
             Path nalozi = null;
             if (!plan.bezNaloga().isEmpty()) {
-                nalozi = izaberiFajlZaNaloge(plan.bezNaloga().size());
+                nalozi = izaberiFajlZaNaloge(prozor, plan.bezNaloga().size());
                 if (nalozi == null) return;
             }
             Path zaNaloge = nalozi;
@@ -91,58 +79,31 @@ public class SpisakPanel extends VBox {
         });
     }
 
-    private Path izaberiFajlZaNaloge(int broj) {
+    private Path izaberiFajlZaNaloge(Window prozor, int broj) {
         if (!Poruke.potvrda("Broj studenata bez naloga: " + broj + ". Napraviti im naloge?\n"
                 + "Izaberite fajl u koji se upisuju njihove početne lozinke. Lozinke se kasnije ne mogu videti.")) {
             return null;
         }
         FileChooser izbor = new FileChooser();
         izbor.setInitialFileName("nalozi.csv");
-        File fajl = izbor.showSaveDialog(getScene().getWindow());
+        File fajl = izbor.showSaveDialog(prozor);
         return fajl == null ? null : fajl.toPath();
     }
 
-    Plan napraviPlan(byte[] csv) {
-        Map<String, Long> grupe = new HashMap<>();
-        for (GrupaDto g : api.get(putanjaTermina + "/grupe", GrupaDto[].class)) {
-            grupe.put(g.naziv().toLowerCase(), g.id());
-        }
-        Map<String, String> indeksi = new HashMap<>();
-        for (KorisnikDto k : api.get("/api/nastavnik/korisnici?uloga=STUDENT", KorisnikDto[].class)) {
-            indeksi.put(SpisakCsv.normalizuj(k.brojIndeksa()), k.brojIndeksa());
-        }
-
-        List<PrijavaStavka> stavke = new ArrayList<>();
-        List<SpisakCsv.Red> bezNaloga = new ArrayList<>();
-        List<String> greske = new ArrayList<>();
-        for (SpisakCsv.Red red : SpisakCsv.procitaj(csv)) {
-            Long grupaId = grupe.get(red.grupa().toLowerCase());
-            String indeks = indeksi.get(SpisakCsv.normalizuj(red.indeks()));
-            if (grupaId == null) greske.add(red.indeks() + ": termin nema grupu \"" + red.grupa() + "\"");
-            if (indeks == null) {
-                if (!red.imaPodatkeZaNalog()) greske.add(red.indeks() + ": nema nalog, potrebni su ime, prezime i email");
-                bezNaloga.add(red);
-            }
-            stavke.add(new PrijavaStavka(indeks == null ? red.indeks() : indeks, grupaId));
-        }
-        if (!greske.isEmpty()) throw new ApiGreska("Spisak nije unet:\n" + String.join("\n", greske));
-        return new Plan(stavke, bezNaloga);
+    PlanUnosa napraviPlan(byte[] csv) {
+        return PlanUnosa.napravi(SpisakCsv.procitaj(csv),
+                api.get(putanjaTermina + "/grupe", GrupaDto[].class),
+                api.get("/api/nastavnik/korisnici", KorisnikDto[].class));
     }
 
-    UnosSpiskaOdgovor unesi(Plan plan, Path nalozi) throws IOException {
-        for (SpisakCsv.Red r : plan.bezNaloga()) {
-            String lozinka = novaLozinka();
-            Files.writeString(nalozi, String.join(",", r.indeks(), r.ime(), r.prezime(), r.email(), lozinka) + "\n",
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            api.post("/api/nastavnik/korisnici", new KorisnikZahtev(r.ime(), r.prezime(), r.email(), lozinka,
-                    Uloga.STUDENT, r.indeks()), KorisnikDto.class);
+    UnosSpiskaOdgovor unesi(PlanUnosa plan, Path nalozi) throws IOException {
+        if (!plan.bezNaloga().isEmpty()) new NoviNalozi(api).napravi(plan.bezNaloga(), nalozi);
+        try {
+            return api.post(putanjaTermina + "/prijave", new UnosSpiska(plan.stavke()), UnosSpiskaOdgovor.class);
+        } catch (ApiGreska e) {
+            if (plan.bezNaloga().isEmpty()) throw e;
+            throw new ApiGreska("Nalozi su napravljeni i upisani u " + nalozi + ", ali spisak nije unet:\n" + e.getMessage()
+                    + "\n\nKada otklonite grešku, učitajte ceo spisak ponovo. Postojeći nalozi se ne prave drugi put.");
         }
-        return api.post(putanjaTermina + "/prijave", new UnosSpiska(plan.stavke()), UnosSpiskaOdgovor.class);
-    }
-
-    private static String novaLozinka() {
-        StringBuilder lozinka = new StringBuilder();
-        for (int i = 0; i < 10; i++) lozinka.append(ZNAKOVI.charAt(RANDOM.nextInt(ZNAKOVI.length())));
-        return lozinka.toString();
     }
 }

@@ -49,6 +49,7 @@ public class PripremaEkran extends BorderPane {
         termini.getColumns().add(Tabela.kolona("Početak", 130, t -> Dto.vreme(t.pocetak())));
         termini.getColumns().add(Tabela.kolona("Kraj", 130, t -> Dto.vreme(t.kraj())));
         termini.setPlaceholder(new Label("Nema termina"));
+        termini.setPrefHeight(260);
 
         Label naslov = new Label("Termini (izaberite termin za grupe i zadatke)");
         naslov.getStyleClass().add("podnaslov");
@@ -95,13 +96,14 @@ public class PripremaEkran extends BorderPane {
         TextField sifra = new TextField();
         TextField naziv = new TextField();
         Button dodaj = new Button("Dodaj predmet");
-        dodaj.setOnAction(e -> Pozadina.pokreni(this,
-                () -> api.post("/api/nastavnik/predmeti", new PredmetZahtev(sifra.getText(), naziv.getText()), PredmetDto.class),
-                p -> {
-                    sifra.clear();
-                    naziv.clear();
-                    osvezi(null);
-                }));
+        dodaj.setOnAction(e -> {
+            PredmetZahtev zahtev = new PredmetZahtev(sifra.getText(), naziv.getText());
+            Pozadina.pokreni(this, () -> api.post("/api/nastavnik/predmeti", zahtev, PredmetDto.class), p -> {
+                sifra.clear();
+                naziv.clear();
+                osvezi(null);
+            });
+        });
         GridPane forma = forma("Predmet");
         forma.addRow(1, new Label("Šifra"), sifra);
         forma.addRow(2, new Label("Naziv"), naziv);
@@ -114,13 +116,14 @@ public class PripremaEkran extends BorderPane {
         TextField godina = new TextField();
         godina.setPromptText("2026/2027");
         Button dodaj = new Button("Dodaj rok");
-        dodaj.setOnAction(e -> Pozadina.pokreni(this,
-                () -> api.post("/api/nastavnik/rokovi", new RokZahtev(naziv.getText(), godina.getText()), RokDto.class),
-                r -> {
-                    naziv.clear();
-                    godina.clear();
-                    osvezi(null);
-                }));
+        dodaj.setOnAction(e -> {
+            RokZahtev zahtev = new RokZahtev(naziv.getText(), godina.getText());
+            Pozadina.pokreni(this, () -> api.post("/api/nastavnik/rokovi", zahtev, RokDto.class), r -> {
+                naziv.clear();
+                godina.clear();
+                osvezi(null);
+            });
+        });
         GridPane forma = forma("Ispitni rok");
         forma.addRow(1, new Label("Naziv"), naziv);
         forma.addRow(2, new Label("Školska godina"), godina);
