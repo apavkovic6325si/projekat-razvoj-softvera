@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="RAF ispiti (sve)" type="CompoundRunConfigurationType">
+    <toRun name="RafIspitiApplication" type="SpringBootApplicationConfigurationType" />
+    <toRun name="Editor" type="Application" />
+    <method v="2" />
+  </configuration>
+</component>
